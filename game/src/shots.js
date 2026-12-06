@@ -2,7 +2,7 @@
 // shots.js: each scene plays the real rules forward from a fresh world,
 // steered by a fixed script of clicks, so the frame is what a short game
 // really looks like and the same seed always gives the same frame.
-import { STEP } from './config.js';
+import { HOTSPOTS, STEP } from './config.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 // The solution, in story order. Seven actions, well inside the ship's twelve.
@@ -36,7 +36,10 @@ export function stageShot(name, world) {
     playAction(world, 'cat');
     playAction(world, 'cat');
     playAction(world, 'drawer');
-    return { screen: SCREEN_PLAY };
+    // The cover shot: the cursor rests by the desk, its tag naming the open
+    // drawer, so the frame itself says what answers back here.
+    const drawer = HOTSPOTS.find((h) => h.id === 'drawer');
+    return { screen: SCREEN_PLAY, hover: drawer, mouse: { x: 430, y: 520, inside: true } };
   }
   if (name === 'end') {
     // The full solution: lamp lit, beam out over the sea, the ship saved.

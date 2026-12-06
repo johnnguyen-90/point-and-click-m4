@@ -28,14 +28,21 @@ const renderer = createRenderer(canvas);
 
 function runShot(name) {
   const scene = stageShot(name, world);
+  const ui = {
+    hover: scene.hover ?? null,
+    mouse: scene.mouse ?? { x: 0, y: 0, inside: false },
+    cursor: Boolean(scene.mouse),
+  };
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, { hover: null, mouse: { x: 0, y: 0, inside: false } });
+    renderer.draw(world.state, scene.screen, ui);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
   }
-  requestAnimationFrame(paint);
+  // Paint only once the room and seascape paintings are in, so a staged
+  // frame never catches the flat fallback paint.
+  renderer.ready.then(() => requestAnimationFrame(paint));
 }
 
 function runGame() {

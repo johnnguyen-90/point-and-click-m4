@@ -47,6 +47,9 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ## Layout
 
 - `game/index.html` — the page and its canvas.
+- `game/assets/` — two gouache paintings (the lamp room, the dusk
+  seascape) that the renderer lays its interactive scene over; binary
+  assets, outside the source byte cap.
 - `game/src/config.js` — every number, colour, hotspot and line of dialogue.
 - `game/src/random.js` — the seeded generator (stars, sea, flicker).
 - `game/src/world.js` — state, rules and the puzzle chain (no DOM, so Node

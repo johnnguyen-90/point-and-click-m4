@@ -12,6 +12,24 @@ export function createRenderer(canvas) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
 
+  // Two gouache paintings carry the room: a stone-and-timber room texture
+  // and the dusk seascape in the window. They live in game/assets/ (binary,
+  // outside the source byte cap) and the renderer falls back to the flat
+  // procedural paint until each one has loaded, so the game never waits.
+  const roomImg = new Image();
+  roomImg.src = 'assets/room.jpg';
+  const seaImg = new Image();
+  seaImg.src = 'assets/seascape.jpg';
+  const ready = Promise.all([roomImg, seaImg].map((img) => new Promise((resolve) => {
+    if (img.complete && img.naturalWidth > 0) resolve();
+    else {
+      img.onload = () => resolve();
+      img.onerror = () => resolve();
+    }
+  })));
+  const roomReady = () => roomImg.complete && roomImg.naturalWidth > 0;
+  const seaReady = () => seaImg.complete && seaImg.naturalWidth > 0;
+
   function roundRect(x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -25,6 +43,15 @@ export function createRenderer(canvas) {
   function text(str, x, y, size, color, font = 'Georgia, serif', align = 'left') {
     ctx.fillStyle = color;
     ctx.font = `${size}px ${font}`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(str, x, y);
+  }
+
+  // The same, in a bold face: for the numbers the player steers by.
+  function textBold(str, x, y, size, color, align = 'left') {
+    ctx.fillStyle = color;
+    ctx.font = `bold ${size}px Georgia, serif`;
     ctx.textAlign = align;
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(str, x, y);
@@ -50,6 +77,16 @@ export function createRenderer(canvas) {
   }
 
   function drawSky(state) {
+    if (seaReady()) {
+      // The painted dusk: indigo sky, amber horizon, the moon riding high.
+      // Mapped so its horizon lands on the sea line the ship sails on and
+      // the moon sits inside the arch's right shoulder; the flat sky colour
+      // stands behind it wherever the arch outruns the canvas.
+      ctx.fillStyle = PALETTE.skyTop;
+      ctx.fillRect(860, 90, 340, 290);
+      ctx.drawImage(seaImg, 862, 142, 336, 262);
+      return;
+    }
     const g = ctx.createLinearGradient(0, 0, 0, 330);
     g.addColorStop(0, PALETTE.skyTop);
     g.addColorStop(0.55, PALETTE.skyMid);
@@ -83,16 +120,33 @@ export function createRenderer(canvas) {
   }
 
   function drawSea(state) {
-    ctx.fillStyle = PALETTE.seaDeep;
-    ctx.fillRect(0, 300, VIEW.width, 110);
-    ctx.strokeStyle = PALETTE.seaLine;
-    ctx.lineWidth = 2;
-    for (const w of state.waves) {
-      const x = (w.x + state.time * w.sp * 12) % 1320 - 20;
-      ctx.beginPath();
-      ctx.moveTo(x, w.y);
-      ctx.lineTo(x + w.len, w.y);
-      ctx.stroke();
+    if (seaReady()) {
+      // The painting already carries the water; only a breath of moving
+      // sparkle rides over it, so the sea still feels alive.
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.strokeStyle = '#cfe4ea';
+      ctx.lineWidth = 2;
+      for (const w of state.waves) {
+        const x = (w.x + state.time * w.sp * 12) % 1320 - 20;
+        ctx.beginPath();
+        ctx.moveTo(x, w.y);
+        ctx.lineTo(x + w.len, w.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      ctx.fillStyle = PALETTE.seaDeep;
+      ctx.fillRect(0, 300, VIEW.width, 110);
+      ctx.strokeStyle = PALETTE.seaLine;
+      ctx.lineWidth = 2;
+      for (const w of state.waves) {
+        const x = (w.x + state.time * w.sp * 12) % 1320 - 20;
+        ctx.beginPath();
+        ctx.moveTo(x, w.y);
+        ctx.lineTo(x + w.len, w.y);
+        ctx.stroke();
+      }
     }
     // The Meridian, sailing in from the right as the moves tick by.
     // She stays inside the window, closing on the reef at its left edge.
@@ -127,13 +181,23 @@ export function createRenderer(canvas) {
   }
 
   function drawRoom(state) {
-    // Back wall and wainscot.
-    ctx.fillStyle = PALETTE.stone;
-    ctx.fillRect(0, 0, VIEW.width, FLOOR_Y);
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(0, 470, VIEW.width, 90);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-    ctx.fillRect(0, 466, VIEW.width, 4);
+    // Back wall and floor: the gouache room painting when it has loaded —
+    // its stone courses above, its plank floor below, the seam laid exactly
+    // on FLOOR_Y — and the flat procedural paint as the standing fallback.
+    if (roomReady()) {
+      const iw = roomImg.naturalWidth;
+      const ih = roomImg.naturalHeight;
+      const seam = Math.round(ih * 0.8125);
+      ctx.drawImage(roomImg, 0, 0, iw, seam, 0, 0, VIEW.width, FLOOR_Y);
+      ctx.drawImage(roomImg, 0, seam, iw, ih - seam, 0, FLOOR_Y, VIEW.width, VIEW.height - FLOOR_Y);
+    } else {
+      ctx.fillStyle = PALETTE.stone;
+      ctx.fillRect(0, 0, VIEW.width, FLOOR_Y);
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(0, 470, VIEW.width, 90);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.fillRect(0, 466, VIEW.width, 4);
+    }
     // The sea window: an arched opening in the wall, sea and ship through it.
     ctx.save();
     ctx.beginPath();
@@ -193,12 +257,39 @@ export function createRenderer(canvas) {
     ctx.fillRect(800, 208, 22, 38);
     ctx.fillStyle = '#4a5a3a';
     ctx.fillRect(828, 218, 22, 28);
-    // Floorboards.
-    ctx.fillStyle = PALETTE.wood;
-    ctx.fillRect(0, FLOOR_Y, VIEW.width, 160);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-    for (let y = FLOOR_Y + 28; y < 720; y += 30) ctx.fillRect(0, y, VIEW.width, 2);
-    for (let x = 90; x < VIEW.width; x += 170) ctx.fillRect(x, FLOOR_Y, 2, 160);
+    // Floorboards (fallback paint only — the room painting brings its own
+    // planks), then the seam shadow that grounds the wall in both paints.
+    if (!roomReady()) {
+      ctx.fillStyle = PALETTE.wood;
+      ctx.fillRect(0, FLOOR_Y, VIEW.width, VIEW.height - FLOOR_Y);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      for (let y = FLOOR_Y + 28; y < VIEW.height; y += 30) ctx.fillRect(0, y, VIEW.width, 2);
+      for (let x = 90; x < VIEW.width; x += 170) ctx.fillRect(x, FLOOR_Y, 2, VIEW.height - FLOOR_Y);
+    }
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(0, FLOOR_Y, VIEW.width, 3);
+  }
+
+  // Light on the floor: a cool shaft spilling from the window across the
+  // boards, and the warm pool the hanging lamp throws beneath itself —
+  // stronger once the great lamp burns.
+  function drawFloorLight(state) {
+    const shaft = ctx.createLinearGradient(880, FLOOR_Y, 420, VIEW.height);
+    shaft.addColorStop(0, 'rgba(150, 180, 220, 0.13)');
+    shaft.addColorStop(1, 'rgba(150, 180, 220, 0)');
+    ctx.fillStyle = shaft;
+    ctx.beginPath();
+    ctx.moveTo(900, FLOOR_Y);
+    ctx.lineTo(1180, FLOOR_Y);
+    ctx.lineTo(900, VIEW.height);
+    ctx.lineTo(560, VIEW.height);
+    ctx.closePath();
+    ctx.fill();
+    const pool = ctx.createRadialGradient(670, 650, 20, 670, 650, 300);
+    pool.addColorStop(0, state.lampLit ? 'rgba(255, 196, 110, 0.30)' : 'rgba(255, 196, 110, 0.15)');
+    pool.addColorStop(1, 'rgba(255, 196, 110, 0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(370, FLOOR_Y, 600, VIEW.height - FLOOR_Y);
   }
 
   function drawLamp(state) {
@@ -240,7 +331,15 @@ export function createRenderer(canvas) {
     ctx.lineTo(cx - 58, 96);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = lit ? `rgba(255, 217, 138, ${flicker})` : '#2a2f45';
+    if (lit) {
+      ctx.fillStyle = `rgba(255, 217, 138, ${flicker})`;
+    } else {
+      const glass = ctx.createLinearGradient(0, 116, 0, 224);
+      glass.addColorStop(0, '#3d4a6b');
+      glass.addColorStop(0.5, '#232a44');
+      glass.addColorStop(1, '#171c30');
+      ctx.fillStyle = glass;
+    }
     ctx.fillRect(cx - 62, 116, 124, 108);
     ctx.strokeStyle = PALETTE.brass;
     ctx.lineWidth = 6;
@@ -272,6 +371,19 @@ export function createRenderer(canvas) {
 
   function drawDesk(state) {
     // The desk, the open logbook, the drawer with its brass knob.
+    // Soft shadows first, so the furniture sits in the room, not on it.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(275, FLOOR_Y + 2, 185, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(171, FLOOR_Y + 2, 84, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!state.hasOil) {
+      ctx.beginPath();
+      ctx.ellipse(1058, FLOOR_Y + 3, 54, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = PALETTE.woodDark;
     ctx.fillRect(110, 440, 330, 18);
     ctx.fillRect(122, 458, 14, 102);
@@ -401,6 +513,11 @@ export function createRenderer(canvas) {
     const x = state.bramX;
     const bob = state.walking ? Math.sin(state.time * 14) * 3 : 0;
     const feet = FLOOR_Y;
+    // His shadow pools at his boots.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x, feet + 4, 34, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#10141f';
     // Coat.
     ctx.beginPath();
@@ -449,6 +566,13 @@ export function createRenderer(canvas) {
     ctx.fillRect(lx - 34, ly - 34, 68, 68);
     ctx.fillStyle = '#ffe6a8';
     ctx.fillRect(lx - 5, ly - 8, 10, 16);
+    // A warm rim of lantern light along his coat's lantern-side edge.
+    ctx.strokeStyle = 'rgba(255, 205, 120, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 18, feet - 116);
+    ctx.lineTo(x + 25, feet - 6);
+    ctx.stroke();
   }
 
   // The sparkle that says "this can be used", pulsing gently on each hotspot.
@@ -474,42 +598,46 @@ export function createRenderer(canvas) {
 
   function drawObjective(state) {
     ctx.fillStyle = PALETTE.panel;
-    roundRect(16, 14, 470, 54, 8);
+    roundRect(16, 14, 640, 64, 8);
     ctx.fill();
     ctx.strokeStyle = PALETTE.panelEdge;
     ctx.lineWidth = 1;
-    roundRect(16, 14, 470, 54, 8);
+    roundRect(16, 14, 640, 64, 8);
     ctx.stroke();
-    text('Light the lamp before the Meridian reaches the reef.', 30, 36, 16, PALETTE.text);
+    text('Light the lamp before the Meridian reaches the reef.', 30, 38, 16, PALETTE.text);
+    text(`Ship: ${state.moves < 4 ? 'far' : state.moves < 7 ? 'closing' : state.moves < 10 ? 'near' : 'on the reef'}`, 642, 38, 13, PALETTE.textDim, 'Georgia, serif', 'right');
     // Twelve pips: one fills per action, the ship's clock made visible.
     for (let i = 0; i < 12; i += 1) {
       ctx.fillStyle = i < state.moves ? PALETTE.danger : 'rgba(242, 232, 208, 0.25)';
       ctx.beginPath();
-      ctx.arc(32 + i * 16, 56, 5, 0, Math.PI * 2);
+      ctx.arc(32 + i * 16, 60, 5, 0, Math.PI * 2);
       ctx.fill();
     }
-    text(`Ship: ${state.moves < 4 ? 'far' : state.moves < 7 ? 'closing' : state.moves < 10 ? 'near' : 'on the reef'}`, 240, 60, 13, PALETTE.textDim);
+    // The count itself, big and bold: how much of the ship's patience is
+    // spent, and how much is left. It reddens as the reef road nears.
+    const left = 12 - state.moves;
+    textBold(`MOVES ${state.moves} OF 12 — ${left} LEFT`, 232, 66, 20, left <= 3 ? PALETTE.danger : PALETTE.brass);
   }
 
   function drawDialogue(state) {
     ctx.fillStyle = PALETTE.panel;
-    roundRect(16, 588, 1248, 70, 8);
+    roundRect(16, 666, 1248, 76, 8);
     ctx.fill();
     ctx.strokeStyle = PALETTE.panelEdge;
     ctx.lineWidth = 1;
-    roundRect(16, 588, 1248, 70, 8);
+    roundRect(16, 666, 1248, 76, 8);
     ctx.stroke();
-    text('BRAM', 34, 612, 14, PALETTE.brass, 'Georgia, serif');
+    text('BRAM', 34, 690, 14, PALETTE.brass, 'Georgia, serif');
     const lines = wrap(state.line, 1150, 19);
-    lines.forEach((ln, i) => text(ln, 34, 638 + i * 21, 19, PALETTE.text));
+    lines.forEach((ln, i) => text(ln, 34, 716 + i * 21, 19, PALETTE.text));
   }
 
   // The inventory strip: two slots, never more, at the very bottom.
   function drawInventory(state) {
     ctx.fillStyle = 'rgba(8, 10, 18, 0.92)';
-    ctx.fillRect(0, 664, VIEW.width, 56);
+    ctx.fillRect(0, 748, VIEW.width, 52);
     ctx.fillStyle = PALETTE.textDim;
-    text('PACK', 24, 700, 14, PALETTE.textDim, 'Georgia, serif');
+    text('PACK', 24, 780, 14, PALETTE.textDim, 'Georgia, serif');
     const items = [];
     if (state.hasOil) items.push({ name: 'Oil can', kind: 'oil' });
     if (state.hasKey) items.push({ name: 'Brass key', kind: 'key' });
@@ -518,29 +646,29 @@ export function createRenderer(canvas) {
       ctx.strokeStyle = items[slot] ? PALETTE.brass : 'rgba(242, 232, 208, 0.3)';
       ctx.setLineDash(items[slot] ? [] : [5, 4]);
       ctx.lineWidth = 2;
-      roundRect(x, 672, 138, 40, 6);
+      roundRect(x, 754, 138, 38, 6);
       ctx.stroke();
       ctx.setLineDash([]);
       if (items[slot]) {
         if (items[slot].kind === 'oil') {
           ctx.fillStyle = PALETTE.brass;
-          ctx.fillRect(x + 12, 682, 18, 20);
-          ctx.fillRect(x + 26, 676, 8, 8);
+          ctx.fillRect(x + 12, 763, 18, 19);
+          ctx.fillRect(x + 26, 757, 8, 7);
         } else {
           ctx.strokeStyle = PALETTE.brass;
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(x + 20, 692, 8, 0, Math.PI * 2);
-          ctx.moveTo(x + 27, 692);
-          ctx.lineTo(x + 38, 692);
-          ctx.moveTo(x + 34, 692);
-          ctx.lineTo(x + 34, 698);
+          ctx.arc(x + 20, 773, 8, 0, Math.PI * 2);
+          ctx.moveTo(x + 27, 773);
+          ctx.lineTo(x + 38, 773);
+          ctx.moveTo(x + 34, 773);
+          ctx.lineTo(x + 34, 779);
           ctx.stroke();
         }
-        text(items[slot].name, x + 48, 698, 15, PALETTE.text);
+        text(items[slot].name, x + 48, 778, 15, PALETTE.text);
       }
     }
-    text(state.over ? (state.won ? 'The light is lit.' : 'Too late.') : `Moves used: ${state.moves} of 12`, 1050, 700, 14, PALETTE.textDim, 'Georgia, serif', 'left');
+    text(state.over ? (state.won ? 'The light is lit.' : 'Too late.') : `Moves used: ${state.moves} of 12`, 1050, 780, 14, PALETTE.textDim, 'Georgia, serif', 'left');
   }
 
   // The logbook's own page, opened over the scene.
@@ -595,6 +723,35 @@ export function createRenderer(canvas) {
     text('Click to play again', 640, 430, 22, `rgba(242, 232, 208, ${pulse.toFixed(2)})`, 'Georgia, serif', 'center');
   }
 
+  // A vignette over the finished scene: the room's corners fall away into
+  // the dark, the way a painting's edges do.
+  function drawVignette() {
+    const v = ctx.createRadialGradient(640, 400, 430, 640, 400, 920);
+    v.addColorStop(0, 'rgba(4, 5, 10, 0)');
+    v.addColorStop(1, 'rgba(4, 5, 10, 0.42)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  }
+
+  // The staged cursor: in a screenshot there is no pointer of the viewer's
+  // own, so the scene draws the one that was there.
+  function drawCursorArrow(mouse) {
+    ctx.fillStyle = '#f2e8d0';
+    ctx.strokeStyle = 'rgba(10, 10, 16, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(mouse.x, mouse.y);
+    ctx.lineTo(mouse.x + 15, mouse.y + 15);
+    ctx.lineTo(mouse.x + 6, mouse.y + 16);
+    ctx.lineTo(mouse.x + 9, mouse.y + 24);
+    ctx.lineTo(mouse.x + 5, mouse.y + 25);
+    ctx.lineTo(mouse.x + 2, mouse.y + 17);
+    ctx.lineTo(mouse.x, mouse.y + 21);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
   // The hover tag: the cursor's own words, next to the pointer.
   function drawHoverTag(hover, mouse) {
     if (!hover || !mouse.inside) return;
@@ -616,18 +773,23 @@ export function createRenderer(canvas) {
   function draw(state, screen, ui) {
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
     drawRoom(state);
+    drawFloorLight(state);
     drawLamp(state);
     drawDesk(state);
     drawBram(state);
     if (screen === SCREEN_PLAY) drawSparkles(state);
+    drawVignette();
     drawObjective(state);
     drawDialogue(state);
     drawInventory(state);
     if (state.logOpen && screen === SCREEN_PLAY) drawLogbook(state);
     if (screen === SCREEN_TITLE) drawTitle(state);
     if (screen === SCREEN_OVER) drawOver(state);
-    if (screen === SCREEN_PLAY && ui) drawHoverTag(ui.hover, ui.mouse);
+    if (screen === SCREEN_PLAY && ui) {
+      drawHoverTag(ui.hover, ui.mouse);
+      if (ui.cursor) drawCursorArrow(ui.mouse);
+    }
   }
 
-  return { draw };
+  return { draw, ready };
 }

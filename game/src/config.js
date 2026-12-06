@@ -1,7 +1,7 @@
 // The Last Light — a point-and-click tale in one room.
 // config.js: every number, colour, hotspot and line of dialogue in one place,
 // so the world, the renderer and the screenshots all read the same truth.
-export const VIEW = { width: 1280, height: 720 };
+export const VIEW = { width: 1280, height: 800 };
 
 // Fixed step, seconds per world tick. The loop and the screenshot autopilot
 // both advance the world in these steps, so a staged scene is reproducible.
@@ -46,7 +46,7 @@ export const PALETTE = {
 };
 
 // Hotspots: id, rect in the scene, the verb the cursor shows, and the label
-// the cursor tag prints. Geometry is in scene pixels (1280x720).
+// the cursor tag prints. Geometry is in scene pixels (1280x800).
 export const HOTSPOTS = [
   { id: 'lamp', x: 596, y: 96, w: 148, h: 190, verb: 'Light the lamp', label: 'The great lamp' },
   { id: 'logbook', x: 128, y: 430, w: 150, h: 84, verb: 'Read the logbook', label: 'The logbook' },
